@@ -1,0 +1,176 @@
+\section{Preliminary Study: Characterizing Policy Dynamics in RLVR}
+\label{sec:prelimary-study}
+% As established in the introduction and illustrated in Figure \ref{fig:train-acc-pass-at-k}, standard RLVR exhibits an overfitting-like behavior, where training rewards diverge from validation performance. To delve into the mechanisms behind this phenomenon, we conduct a preliminary study analyzing three key metrics: the learning rate, the forgetting rate, and trajectory similarity. The learning and forgetting rates quantify the model's ability to acquire new problem-solving capabilities and its tendency to lose previously acquired ones, respectively. Trajectory similarity measures the distributional shift in generated solutions across different training steps.
+As shown in Figure~\ref{fig:train-acc-pass-at-k}, standard RLVR exhibits an overfitting-like behavior: training reward keeps increasing while validation performance saturates or degrades. To understand the underlying policy dynamics, we analyze three metrics across training steps: learning, forgetting, and trajectory similarity (Figure~\ref{fig:diff-across-steps}).
+
+
+\begin{figure*}[t]
+    \centering
+    
+    % 第一张子图，宽度占页面的45%
+    \begin{subfigure}[b]{0.32\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/learning_matrix.png}
+        \caption{Learning Matrix}
+        \label{fig:learning_matrix}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/forgetting_matrix.png}
+        \caption{Forgetting Matrix}
+        \label{fig:forgetting_matrix}
+    \end{subfigure}
+    \hfill
+    % 第二张子图，宽度占页面的45%
+    \begin{subfigure}[b]{0.32\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/diversity_matrix.png}
+        \caption{Similarity Matrix}
+        \label{fig:similarity_matrix}
+    \end{subfigure}
+    \caption{The value at ($i$, $j$) in the Learning Matrix represents the percentage of validation problems that the policy at step $j$ can solve but the policy at step $i$ cannot. Conversely, the value in the Forgetting Matrix represents problems solvable at step $i$ but not at step $j$. The value at ($i$, $j$) in the Similarity Matrix indicates the average n-gram similarity of trajectories between policies from step $i$ and step $j$. For all analyses, we sample 32 solutions for each question in the validation set.}
+    \label{fig:diff-across-steps}
+\end{figure*}
+
+\subsection{Learning and Forgetting Dynamics}
+To understand the trade-offs during training, we analyze the policy's ability to both learn new problems and forget old ones. We define the learning rate from a checkpoint at step $i$ to a later checkpoint at step $j$ ($i < j$) as the proportion of validation problems that the policy at step $j$ can solve \footnote{We define a problem as \textit{solved} if the model generates at least one correct solution among $k=32$ samples (i.e., $\text{pass@32} > 0$).}, but the policy at step $i$ could not. Symmetrically, the forgetting rate is the proportion of problems that the policy at step $i$ could solve, but the policy at step $j$ fails to solve.
+
+The Learning Matrix (Figure \ref{fig:learning_matrix}) reveals that the model continuously learns to solve new problems throughout training. The non-zero values in the upper triangle indicate that later policies acquire capabilities that earlier policies lacked. This demonstrates that continued training is not merely fitting to noise; the agent is genuinely expanding its problem-solving repertoire.
+
+However, this learning comes at a cost, as shown by the Forgetting Matrix (Figure \ref{fig:forgetting_matrix}). The matrix reveals a significant level of forgetting, with rates frequently exceeding 10\% and reaching as high as 35\%, particularly between distant checkpoints. This observation empirically confirms that the RLVR is not only acquiring new skills but is also simultaneously discarding previously learned ones.
+
+The interplay between learning and forgetting explains the performance stagnation observed in RLVR. In the early stages of training, the learning rate surpasses the forgetting rate, leading to a net increase in validation performance. As training progresses, the forgetting rate begins to catch up with or even exceed the learning rate. Therefore, the model's performance on the validation set oscillates or decreases. This dynamic provides a compelling explanation for why prolonged training does not necessarily lead to better generalization.
+
+\subsection{Similarity Matrix}
+To characterize distributional shift in generated solutions across training steps, we compute a trajectory similarity metric between policies at steps $i$ and $j$ (details in Appendix~\ref{app:similarity-calculation}). Figure~\ref{fig:similarity_matrix} shows much higher intra-step similarity than inter-step similarity, and similarity decreases with step distance, indicating substantial inter-step policy diversity.
+
+% To complement the performance-based analysis of the forgetting matrix, we analyze the lexical similarity of the generated trajectories. This metric quantifies the textual consistency of solutions generated by policies at two distinct training steps, $i$ and $j$.
+
+% The core idea is to measure the overlap of n-grams (specifically, bi-grams) between the sets of solutions generated at these two steps. The process involves calculating the pairwise similarity for all solution pairs using the Jaccard index, and then aggregating these scores into a single, robust metric. The detailed mathematical formulation for this calculation is deferred to Appendix \ref{app:similarity-calculation}.
+
+% The resulting Similarity Matrix (Figure \ref{fig:similarity_matrix}) shows that the intra-step similarity (diagonal entries, typically $>$0.26) is substantially higher than the inter-step similarity (off-diagonal entries, typically $<$0.2). Moreover, the similarity systematically decreases as the distance between steps increases.
+
+Taken together, the Learning, Forgetting, and Similarity Matrices provide compelling evidence from two different perspectives—performance and solution form—that policies at different RL training steps are remarkably diverse. This motivates our core idea: to explicitly collect and consolidate this valuable, yet typically discarded, diversity for more robust generalization.
+
+\section{Methodology}
+\label{sec:method}
+
+% \begin{algorithm}[t]
+% \small % 1. 使用小号字体 (可选，视乎你正文空间)
+% \caption{Iterative Policy Initialization}
+% \label{alg:reft-rl}
+% \begin{algorithmic}[1] % [1] 显示行号，看起来更专业
+%    \STATE {\bfseries Input:} Base policy $\pi_{\theta_0}$ (e.g., Qwen-2.5-7b).
+%    \FOR{$i=0$ {\bfseries to} $I-1$}
+%       \STATE \textit{// --- Exploration Step ---}
+%       \STATE Initialize RL policy from $\pi_{\theta_i}$.
+%       \STATE Run RL ($N_{RL}$ steps) to get trajectories $D_{\text{RL}}^i$.
+      
+%       \STATE \textit{// --- Exploitation Step ---}
+%       \STATE Filter successful trajectories:
+%       % 2. 将长公式强制换行并缩进，避免溢出
+%       \STATE \quad $D_{\text{expert}}^i = \{\tau \in D_{\text{RL}}^i \mid R(\tau) > 0\}$.
+      
+%       \STATE Initialize new policy from $\pi_{\theta_i}$.
+%       % 3. 精简 SFT 的描述文字
+%       \STATE Perform SFT on $\pi_{\theta_i}$ using $D_{\text{expert}}^i$ to get $\pi_{\theta_{i+1}}$:
+%       \STATE \quad $\theta_{i+1} = \arg\max_{\theta} \sum_{\tau \in D_{\text{expert}}^i} \log \pi_\theta(\tau)$
+%    \ENDFOR
+%    \STATE {\bfseries Return:} Final refined policy $\pi_{\theta_I}$.
+% \end{algorithmic}
+% \end{algorithm}
+
+\begin{algorithm}[t]
+\small 
+\caption{RLoop: Iterative Policy Initialization}
+\label{alg:reft-rl}
+\begin{algorithmic}[1] 
+   \STATE {\bfseries Input:} Base policy $\pi_{\theta_0}$
+   \FOR{$i=0$ {\bfseries to} $I-1$}
+      \STATE \textit{// --- Exploration Phase (RL) ---}
+      \STATE Initialize RL policy from $\pi_{\theta_i}$.
+      \STATE Run RL for $N_{RL}$ steps; 
+      \STATE Collect all trajectories $\mathcal{T}$ generated during the $N_{RL}$ steps to form $D_{\text{RL}}^i$. \label{alg:line:collect}
+      
+      \STATE \textit{// --- Exploitation Phase (RFT) ---}
+      \STATE Filter successful trajectories from the pooled collection:
+      \STATE \quad $D_{\text{expert}}^i = \{\tau \in D_{\text{RL}}^i \mid R(\tau) > 0\}$.
+      
+      \STATE \textit{// Apply Active Learning filter here if used}
+      
+      \STATE Initialize new policy $\pi_\theta$ from the original base $\pi_{\theta_i}$.
+      \STATE Perform SFT on $\pi_{\theta}$ using $D_{\text{expert}}^i$ to obtain $\pi_{\theta_{i+1}}$:
+      \STATE \quad $\theta_{i+1} = \arg\max_{\theta} \sum_{\tau \in D_{\text{expert}}^i} \log \pi_\theta(\tau)$
+   \ENDFOR
+   \STATE {\bfseries Return:} Final refined policy $\pi_{\theta_I}$.
+\end{algorithmic}
+\end{algorithm}
+\subsection{RLoop Framework}
+To counteract the overfitting and instability identified in Figure \ref{fig:train-acc-pass-at-k}, we introduce RLoop, an iterative training framework designed to harness the inter-step policy diversity. RLoop transforms the standard linear training process into a cyclical one, explicitly alternating between an RL-based exploration phase and an RFT-based exploitation phase.
+
+\label{sec:framework}
+The framework operates as an iterative loop, as detailed in Algorithm \ref{alg:reft-rl}:
+
+\textbf{1. Exploration Phase (RL):} Starting from a base policy $\pi_{\theta_i}$, we execute a standard RL training process for a fixed number of steps. The primary goal of this phase is not to train the policy to convergence, but to leverage it as a powerful search algorithm. The inherent stochasticity and policy drift across steps drive the model to explore diverse modes of the solution space. We collect trajectories from multiple intermediate checkpoints within this phase to create a rich and varied dataset, $D_{\text{RL}}^i = \{\tau_1, \dots, \tau_N\}$.
+
+\textbf{2. Exploitation Phase (RFT):} In this phase, we distill and consolidate the knowledge discovered during exploration. First, we filter the collected trajectories using the reward signal, retaining only successful solutions to form an ``expert'' dataset: $D_{\text{expert}}^i = \{\tau \in D_{\text{RL}}^i \mid R(\tau) > 0\}$. We then use this curated dataset to fine-tune the initial policy $\pi_{\theta_i}$ via Supervised Fine-Tuning (SFT). The resulting improved policy, $\pi_{\theta_{i+1}}$, becomes the starting point for the next iteration of the loop, thus creating a self-improving cycle.
+
+ The overall process is summarized in Algorithm \ref{alg:reft-rl}.
+
+\subsection{Active Learning for Focused Exploitation}
+\label{ssec:dynamics_and_active_learning}
+
+The efficacy of the RLoop framework arises from the complementary strengths of RL and RFT. A closer look at their optimization dynamics reveals why RFT provides stable exploitation and, crucially, why this stability benefits from an active learning strategy.
+
+The policy gradients for RL (e.g., REINFORCE) and RFT differ fundamentally in their weighting schemes:
+\begin{align}
+    \nabla_\theta J_{\text{RL}}(\theta) &= \mathbb{E}_{\tau \sim \pi_\theta} [A(\tau) \nabla_\theta \log \pi_\theta(\tau)] \\
+    \nabla_\theta J_{\text{RFT}}(\theta) &= \mathbb{E}_{\tau \sim \pi_{\theta_{\text{RL}}}} [R(\tau) \nabla_\theta \log \pi_\theta(\tau)]
+\end{align}
+% \begin{itemize}
+\textbf{RL's Relative Weighting:} The advantage function $A(\tau)$ measures a trajectory's quality \textit{relative} to the policy's average performance. This makes RL effective at differentiating good from better but provides a vanishing learning signal when all sampled trajectories are already successful (i.e., their advantages are near zero). 
+
+\textbf{RFT's Absolute Weighting:} In contrast, RFT uses the \textit{absolute} reward $R(\tau)$ as a weight (effectively 1 for success and 0 for failure). This provides a stable, low-variance learning signal that reinforces every successful trajectory, regardless of the batch's overall performance.
+
+While RFT's stability is a key advantage, it introduces a potential inefficiency: RFT may over-invest capacity on problems the model already solves consistently. Since every successful trajectory receives an equal weight of 1, the model might spend excessive effort reinforcing its knowledge of ``easy'' problems. Furthermore, processing the entire pool of successful trajectories presents a severe computational bottleneck for an iterative framework. In our experimental setup, the total pool of successful trajectories can reach approximately 1.5 million samples per iteration. Fine-tuning on such a massive, redundant dataset would be computationally prohibitive and redundant. 
+
+By implementing an active filter to select successful solutions from ``hard'' problems (e.g., those with a low success rate across generated samples), we reduce the RFT training volume from $\sim$1.5M to $\sim$10k trajectories per iteration---a 150-fold increase in efficiency that makes the continuous self-improvement loop feasible. This strategy ensures that the model's capacity and computational resources are focused on expanding its knowledge frontier.
+
+% \subsection{Theoretical Analysis}
+% \label{sec:theory-intuition}
+
+% Appendix \ref{app:theory} provides our formal analysis. Here we summarize the main intuitions.
+
+% \textbf{RLoop as alternating M/I projections.}
+% Each exploration phase applies a sequence of \emph{on-policy} RL updates that can be viewed as \emph{M-projection-like} conservative reweighting:
+% the policy reweights \emph{its own} samples toward higher reward while remaining locally constrained (e.g., via clipping/KL penalties).
+% The subsequent RFT phase performs an explicit \emph{I-projection} by maximum-likelihood fitting to the
+% \emph{success-conditional} distribution of verified-correct rollouts.
+
+% \textbf{Re-anchoring reduces forgetting and stabilizes training.}
+% Continuous long-horizon RL can accumulate distributional drift even if individual updates are locally conservative, which may destabilize optimization
+% and suppress previously successful behaviors.
+% RLoop breaks training into short, bounded excursions followed by explicit re-anchoring via I-projection.
+% This alternating structure prevents unbounded drift accumulation across long horizons, leading to less catastrophic forgetting and more stable optimization
+% (as reflected by consistently smaller gradient norms in our experiments).
+
+% \subsection{Theoretical Analysis}
+% \label{sec:theory-intuition}
+
+% Appendix~\ref{app:theory} provides the formal analysis. Intuitively, each RL exploration phase performs an on-policy, locally-constrained reweighting toward higher reward (M-projection-like), while the subsequent RFT phase fits the success-conditional distribution via maximum likelihood (I-projection).
+
+% This alternation periodically re-anchors the policy, preventing unbounded distributional drift that can accumulate in long-horizon RL. As a result, RLoop reduces long-term forgetting and improves training stability, consistent with the smaller gradient norms observed in our experiments.
+
+\subsection{Theoretical Analysis}
+\label{sec:theory-intuition}
+
+Appendix~\ref{app:theory} provides our formal analysis. Here we summarize the main intuitions.
+
+\textbf{RLoop as alternating M/I projections.}
+Each exploration phase applies a sequence of \emph{on-policy} RL updates that can be viewed as an \emph{M-projection-like} conservative reweighting: the policy reweights \emph{its own} samples toward higher reward while remaining locally constrained (e.g., via clipping/KL penalties). The subsequent RFT phase performs an explicit \emph{I-projection} by maximum-likelihood fitting to the \emph{success-conditional} distribution of verified-correct rollouts.
+
+\textbf{Re-anchoring reduces forgetting and stabilizes training.}
+Continuous long-horizon RL can accumulate distributional drift even if individual updates are locally conservative, which may destabilize optimization and suppress previously successful behaviors. RLoop breaks training into short, bounded excursions followed by explicit re-anchoring via I-projection, preventing unbounded drift accumulation across long horizons and leading to less catastrophic forgetting and more stable optimization (consistent with smaller gradient norms in our experiments).
+
+

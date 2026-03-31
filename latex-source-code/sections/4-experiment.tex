@@ -1,0 +1,213 @@
+\section{Experiments}
+\sisetup{
+  detect-weight=true,
+  detect-inline-weight=math,
+  table-number-alignment=center,
+  round-mode=places,
+  round-precision=2
+}
+\begin{table}[t]
+\centering
+\caption{Performance comparison between the base model (Qwen-2.5-7b-Math), RL and RLoop. Avg@32 denotes the mean accuracy across 32 independent samples per problem.}
+\label{tab:main-results}
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{ll
+                S[table-format=2.2]
+                S[table-format=2.2]
+                S[table-format=2.2]}
+\toprule
+\textbf{Dataset} & \textbf{Metric} & {\textit{Base}} & {\textit{RL}} & {\textit{RLoop}} \\
+\midrule
+\multirow{4}{*}{AIME}
+& Avg@32  & 6.00  & 31.04 & \bfseries 37.60 \\
+& Pass@8  & 43.65 & 50.96 & \bfseries 58.77 \\
+& Pass@16 & 46.09 & 56.97 & \bfseries 66.69 \\
+& Pass@32 & 46.66 & 63.33 & \bfseries 73.33 \\
+\addlinespace[2pt]
+\midrule
+\multirow{4}{*}{MinervaMath}
+& Avg@32  & 8.49  & 18.37 & \bfseries 19.88 \\
+& Pass@8  & 25.78 & 27.64 & \bfseries 29.95 \\
+& Pass@16 & 29.36 & 29.27 & \bfseries 31.58 \\
+& Pass@32 & 31.61 & 29.63 & \bfseries 32.59 \\
+\addlinespace[2pt]
+\midrule
+\multirow{4}{*}{Omini-Math}
+& Avg@32  & 8.00  & 19.81 & \bfseries 21.00 \\
+& Pass@8  & 26.38 & 27.70 & \bfseries 31.74 \\
+& Pass@16 & 31.58 & 29.23 & \bfseries 34.58 \\
+& Pass@32 & 36.20 & 30.00 & \bfseries 37.00 \\
+\addlinespace[2pt]
+\midrule
+\multirow{4}{*}{MATH}
+& Avg@32  & 24.71 & 56.78 & \bfseries 58.93 \\
+& Pass@8  & 67.32 & 66.54 & \bfseries 75.50 \\
+& Pass@16 & 73.19 & 68.64 & \bfseries 78.08 \\
+& Pass@32 & 76.00 & 70.20 & \bfseries 80.00 \\
+\addlinespace[2pt]
+\midrule
+\multirow{4}{*}{Avg}
+& Avg@32  & 16.80 & 31.50 & \bfseries 34.35 \\
+& Pass@8  & 40.78 & 43.21 & \bfseries 49.00 \\
+& Pass@16 & 45.06 & 46.03 & \bfseries 52.73 \\
+& Pass@32 & 47.62 & 48.29 & \bfseries 55.73 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=1\linewidth]{figures/main-res.png}
+    \caption{The performance of Qwen-2.5-7b-Math trained with RLoop in different number of iterations, in terms of accuracy and pass@k score.} 
+    \label{fig:scale-reinit}
+\end{figure*}
+
+\begin{figure}[t] % 使用一个 figure 环境作为容器
+    \centering % 对整个 figure 环境居中
+    \includegraphics[width=0.8\linewidth]{figures/scale-reinit-acc.png}
+    \caption{Compare the accuracy of vanilla RL an RLoop at different training steps.} % 整个 figure 的总标题
+    \label{fig:compare-reinit-rl-acc} % 子图的标签
+\end{figure}
+\subsection{Experiment Setting}
+\paragraph{Datasets and Evaluation.}
+For training, we employ the DAPO-17k dataset \citep{DAPO}, which consists of 17,000 challenging mathematical problems. To ensure a comprehensive assessment of generalization, we evaluate our models on a suite of widely recognized benchmarks: AIME 2024, MinervaMath \citep{minervamath}, OmniMath \citep{omini-math}, and the MATH-500 test set \citep{math-dataset}. We take the 
+
+\paragraph{RL Setup.}
+Our base model for all reinforcement learning experiments is Qwen-2.5-7b-Math \citep{qwen2025qwen25technicalreport}. In line with the approach of R1-Zero \citep{deepseek-r1}, we apply RL directly to this base model with rule-based reward. We employ the DAPO algorithm \citep{DAPO} with a group size of 16, a batch size of 512 and a maximum generation length of 2048 tokens. For checkpoint selection, we use AIME 2024 as our validation set, selecting the model that achieves the best performance for final evaluation.
+
+\paragraph{RLoop Setup}
+For our proposed RLoop framework, the RFT phase utilizes trajectories cached during the preceding RL exploration phase. We implement an active learning strategy by filtering this data, retaining only successful trajectories from ``hard'' problems—defined as those where the model's success rate during the RL phase was below 10\%. In practice, active learning reduces the RFT/SFT data volume to $\sim$10k trajectories per iteration.
+Each full iteration of the RLoop cycle consists of 200 RL training steps followed by one epoch of RFT on the curated dataset.
+
+% \begin{table}[t]
+% \centering
+% \caption{The performance comparison between the base model (Qwen-2.5-7b-Math), RL and RLoop.}
+% \label{tab:main-results}
+% \resizebox{\columnwidth}{!}{%
+% \begin{tabular}{llcccc}
+% \toprule
+% \textbf{Dataset} & \textbf{Method} & \textbf{Avg@32} & \textbf{Pass@8} & \textbf{Pass@16} & \textbf{Pass@32} \\
+% \midrule
+% \multirow{3}{*}{AIME} & \textit{Base}& 6.00 & 43.65 & 46.09 & 46.66 \\
+% & \textit{RL} & 31.04 & 50.96 & 56.97 & 63.33 \\
+% & \textit{RLoop} & \textbf{37.60} & \textbf{58.77} & \textbf{66.69} & \textbf{73.33} \\
+% \midrule
+% \multirow{3}{*}{MinervaMath} & \textit{Base}& 8.49 & 25.78 & 29.36 & 31.61 \\
+% & \textit{RL} & 18.37 & 27.64 & 29.27 & 29.63 \\
+% & \textit{RLoop} & \textbf{19.88} & \textbf{29.95} & \textbf{31.58} & \textbf{32.59} \\
+% \midrule
+% \multirow{3}{*}{Omini-Math} & \textit{Base}& 8.00 & 26.38 & 31.58 & 36.20 \\
+% & \textit{RL} & 19.81 & 27.70 & 29.23 & 30.00 \\
+% & \textit{RLoop} & \textbf{21.00} & \textbf{31.74} & \textbf{34.58} & \textbf{37.00} \\
+% \midrule
+% \multirow{3}{*}{MATH} & \textit{Base}& 24.71 & 67.32 & 73.19 & 76.00 \\
+% & \textit{RL} & 56.78 & 66.54 & 68.64 & 70.20 \\
+% & \textit{RLoop} & \textbf{58.93} & \textbf{75.50} & \textbf{78.08} & \textbf{80.00} \\
+% \midrule
+% \multirow{3}{*}{Avg} & \textit{Base} & 16.80 & 40.78 & 45.06 & 47.62 \\
+% & \textit{RL} & 31.50 & 43.21 & 46.03 & 48.29 \\
+% & \textit{RLoop} & \textbf{34.35} & \textbf{49.00} & \textbf{52.73} & \textbf{55.73} \\
+% \bottomrule
+% \end{tabular}%
+% }
+% \end{table}
+% preamble:
+% \usepackage{booktabs}
+% \usepackage{makecell}
+
+\subsection{Main Results}
+We conduct a comprehensive comparison between our proposed RLoop framework and a standard vanilla RL baseline (DAPO). The results are presented in Table \ref{tab:main-results}. To ensure a fair comparison of computational costs, the vanilla RL baseline was trained for 800 steps, while RLoop was run for 3 iterations, with each iteration comprising 200 RL steps. The computational overhead of the RFT phase is negligible relative to the RL phase, making the total training budgets for both methods comparable.
+
+As evidenced by the results, RLoop consistently and substantially outperforms the vanilla RL baseline across all evaluation benchmarks, in terms of both accuracy (Average@32) and Pass@k. The most significant gains are observed in the Pass@k scores, highlighting RLoop's ability to generate a more diverse set of correct solutions. As expected, the performance improvement on AIME 2024 is particularly pronounced, as it was used as the validation set for checkpoint selection.
+
+A crucial observation is the detrimental effect of vanilla RL on the model's pass@k performance. On three out of four benchmarks (MinervaMath, Omni-Math, and MATH), the pass@k scores of the RL-trained model are worse than those of the original base model, especially at larger values of $k$ like $k=32$. This aligns with findings from prior work \citep{limited-rl}, which posited that standard RL might fail to genuinely enhance the intrinsic reasoning capabilities of LLMs. However, our RLoop framework not only reverses this degradation but surpasses the base model's performance by a significant margin. This suggests that the performance drop is not an inherent flaw of using RL for reasoning, but rather a byproduct of the standard, continuous training paradigm that leads to overfitting.
+
+Interestingly, vanilla RL shows a performance gain on AIME 2024, in contrast to its degradation on other benchmarks. We hypothesize that this is due to a closer distributional similarity between the AIME 2024 dataset and the DAPO-17k training set. This further supports our claim that vanilla RL tends to overfit to the training distribution, leading to diminished performance on out-of-distribution (OOD) tasks. RLoop, by cyclically exploring and consolidating knowledge, effectively mitigates this issue and achieves superior generalization.
+
+\begin{figure*}[t]
+    \centering
+    \begin{subfigure}[b]{0.32\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/forgetting-comparision.png}
+        \caption{Forgetting Rate.}
+        \label{fig:forget-comparison}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/diversity_after_reinit.png}
+        \caption{N-gram similarity.}
+        \label{fig:diversity-comparison}
+    \end{subfigure}
+    \begin{subfigure}[b]{0.32 \linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/scale-reinit-entropy.png}
+        \caption{Entropy.}
+        \label{fig:entropy-comparison}
+    \end{subfigure}
+    \caption{Analysis of RLoop's mechanisms compared to vanilla RL. \textbf{(a) Differential forgetting matrix}, calculated as the forgetting rate of Vanilla RL minus that of RLoop. For RLoop, the ``steps'' on the X-axis represent the cumulative RL steps, and the ``resets'' (RFT phases) occur every 200 steps to align the training timeline with the continuous Vanilla RL baseline. Blue cells indicate that RLoop suffers from less catastrophic forgetting. \textbf{(b) N-gram similarity comparison}, where lower values imply higher trajectory diversity across training steps. \textbf{(c) Token-level policy entropy}, demonstrating that RLoop maintains exploration capabilities comparable to the baseline despite the periodic re-initializations.}
+    \label{fig:forget-and-diversity-comparison}
+\end{figure*}
+
+\subsection{Scalability Analysis}
+\label{sec:scaling-reinit}
+In this section, we investigate the scalability of RLoop by analyzing its performance over an extended number of iterations and comparing its learning dynamic against vanilla RL.
+
+\paragraph{Scaling with More Iterations} 
+
+Figure \ref{fig:scale-reinit} illustrates the performance of RLoop as a function of the number of iterations. The results demonstrate a clear positive scaling trend: performance on both accuracy (Avg@32) and pass@k metrics improves with additional iterations. This trend is particularly evident on the Omni-Math and MATH benchmarks. Notably, the improvement in pass@k scores is more pronounced than the gains in accuracy, suggesting that continued iterations primarily enhance the model's ability to generate a diverse set of correct solutions.
+
+\paragraph{Contrasting Scalability Dynamics} 
+To understand how RLoop utilizes computational budget differently from vanilla RL, we plot its performance against vanilla RL on a continuous training step axis. As shown in Figure \ref{fig:compare-reinit-rl-acc}, each 200-step RL phase of a RLoop iteration is juxtaposed with the corresponding training window of the vanilla RL baseline.
+
+The comparison reveals a stark contrast. Vanilla RL (the red curve) exhibits classic overfitting: its performance on the validation set peaks around 300 steps and then steadily degrades, indicating that further training is detrimental. In contrast, RLoop effectively leverages the additional computational budget. While vanilla RL's performance deteriorates, RLoop continues to achieve new performance heights with each subsequent iteration.
+
+A closer examination reveals a fascinating dynamic within each RLoop iteration. The performance often rises before plateauing or slightly fluctuating, mirroring the overfitting pattern of vanilla RL on a micro-scale. However, the crucial difference is that each new iteration begins from a superior starting point established by the RFT phase. This cyclical process allows RLoop to progressively climb to higher performance levels, escaping the terminal decline that plagues standard RL.
+
+\begin{figure*}[t]
+    \centering
+    % 第一个子图（左）
+    \begin{subfigure}[b]{0.4\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/vanilla-rl-grad-norm.png}
+        \caption{Gradient Norm of Vanilla RL}
+        \label{fig:rl-grad-norm}
+    \end{subfigure}
+    % 水平间隙（避免两图紧贴）
+    % \hfill
+    % 第二个子图（右）
+    \begin{subfigure}[b]{0.4\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/reinit-grad-norm.png}
+        \caption{Gradient Norm of RLoop}
+        \label{fig:reinit-grad-norm}
+    \end{subfigure}
+    % 整体大标题（可选，描述两图关系）
+    \caption{Comparison of gradient norm stability. \textbf{(a)} Vanilla RL exhibits explosive gradient growth after 600 steps, leading to training collapse. \textbf{(b)} RLoop maintains a stable, low gradient norm throughout its iterative training process.}
+    \label{fig:grad-norm-compare}
+\end{figure*}
+
+\subsection{Why can RLoop Improve Generalization of RL?}
+Having established RLoop's superior performance in Table \ref{tab:main-results} and Figure \ref{fig:scale-reinit}, we now dissect the underlying mechanisms responsible for its improved generalization. Our analysis focuses on three key areas: \textbf{catastrophic forgetting}, \textbf{trajectory diversity}, and \textbf{policy entropy}. To facilitate a direct comparison, we adopt the experimental setup from Section \ref{sec:scaling-reinit}, aligning the $i$-th iteration of RLoop with the corresponding training window of the vanilla RL baseline (steps $200i$ to $200(i+1)$).
+
+
+\paragraph{Less Forgetting}
+To quantify the difference in knowledge retention, we compute a differential forgetting matrix, defined as the forgetting rate of vanilla RL minus that of RLoop. As shown in Figure \ref{fig:forget-comparison}, blue cells indicate that RLoop forgets less (a positive outcome), while red cells indicate the opposite. The matrix is predominantly blue, providing strong visual evidence that RLoop generally suffers from less catastrophic forgetting than the standard RL baseline.
+
+A deeper analysis reveals a crucial distinction between \textit{intra-iteration} (within an RL phase) and \textit{inter-iteration} (across RFT resets) forgetting. The forgetting rates within each 200-step RL phase of RLoop (the block-diagonal regions) are comparable to those of vanilla RL, exhibiting a similar level of instability. However, the forgetting between iterations (the off-diagonal blocks) is substantially lower for RLoop. This indicates that the RFT phase is highly effective at consolidating knowledge and serving as a stable anchor, preventing the long-term, catastrophic forgetting that plagues uninterrupted RL training.
+
+\paragraph{Better Trajectory Diversity}
+We next examine trajectory diversity by comparing the n-gram similarity of generated solutions, a metric inversely proportional to diversity. The process of estimating n-gram similarity is shown in Appendix \ref{app:similarity-calculation}. Figure \ref{fig:diversity-comparison} shows that RLoop consistently maintains a lower average n-gram similarity than vanilla RL throughout the training process. Since lower similarity corresponds to higher diversity, this result demonstrates that RLoop promotes a more diverse set of generated solutions. This heightened diversity is a key factor contributing to RLoop's superior generalization and, in particular, its significantly improved pass@k performance.
+
+\paragraph{High Entropy}
+Policy entropy is widely regarded as a proxy for exploration in RL \citep{beyond-passat2,entropy-rl,prolong-rl}. We therefore compare the token-level entropy of policies trained with RLoop and vanilla RL. As shown in Figure \ref{fig:entropy-comparison}, the entropy for both methods generally increases over time, and crucially, RLoop maintains a policy entropy comparable to that of vanilla RL. It suggests that RLoop's benefits of reduced forgetting and increased diversity are achieved without sacrificing policy exploration.
+
+\subsection{RLoop Improves Training Stability}
+
+A well-documented challenge in prolonged RL fine-tuning of LLMs is training instability, often manifesting as gradient explosion and catastrophic training collapse \cite{off-policy-rl,defeating-nondeterminism,stable-moe,rl-Collapse}. Our experiments with vanilla RL confirm this issue; we observed a training collapse around 750 steps, preceded by an uncontrolled surge in the gradient norm. We find that our RLoop framework inherently mitigates this instability.
+
+Figure \ref{fig:grad-norm-compare} provides a clear illustration of this effect. The gradient norm for the vanilla RL baseline (Figure \ref{fig:rl-grad-norm}) remains manageable for approximately 600 steps before experiencing explosive growth, quickly exceeding 50.0 and causing the training process to fail. In stark contrast, the gradient norm for RLoop (Figure \ref{fig:reinit-grad-norm}) remains remarkably stable and bounded. Even after three full iterations, corresponding to a total of 800 RL steps, the norm stays below 0.3, demonstrating the framework's robustness against the instabilities that plague standard RL.
+
+The source of this stability lies in RLoop's cyclical ``reset'' mechanism. Instead of a single, prolonged optimization trajectory, RLoop performs a series of shorter, bounded RL explorations. Crucially, each exploration phase begins from a ``refreshed'' policy. This policy is not the potentially unstable endpoint of the previous RL phase, but rather a new model created by fine-tuning the original, stable base model on a small, high-quality dataset of expert trajectories. This periodic re-anchoring to a stable base prevents the policy from drifting into volatile regions of the parameter space. In contrast, the vanilla RL process, after 750 steps (equivalent to approximately 45 epochs over the training data), is likely over-optimizing on a fixed dataset, leading to the observed gradient explosion.
+

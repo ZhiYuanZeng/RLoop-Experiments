@@ -1,0 +1,229 @@
+\appendix
+
+\section{Theoretical Grounding}
+\label{app:theory}
+\subsection{Notation}
+
+Let $x \in \mathcal{X}$ denote a problem instance (e.g., a math question) drawn from a training distribution $\mathcal{D}$.
+Let $\tau$ denote a full trajectory/response (e.g., a chain-of-thought plus final answer) sampled from an autoregressive policy
+$\pi_\theta(\tau \mid x)$.
+We assume a (possibly deterministic) verifiable reward $R(x,\tau) \in \{0,1\}$ indicating correctness.
+
+For any policy $\pi$, define the \emph{success probability} on $x$:
+\begin{equation}
+s_\pi(x) \;:=\; \Pr_{\tau \sim \pi(\cdot \mid x)}[R(x,\tau)=1].
+\end{equation}
+This quantity is directly estimable from rollouts and connects to pass@$k$ metrics.
+
+\subsection{A Projection View of RLoop: Alternating M- and I-Projections}
+
+We interpret RLoop as alternating between two complementary operations in probability space:
+(i) an \emph{on-policy RL exploration phase} that repeatedly performs conservative, reweighting-based updates that can be viewed as
+\emph{M-projection-like} steps within a representable policy family $\Pi$;
+and (ii) an \emph{RFT projection phase} that performs an explicit \emph{I-projection} (forward KL) onto the
+success-conditional distribution induced by exploration rollouts.
+This perspective provides a unified explanation for why RLoop limits long-horizon policy drift and thereby reduces catastrophic forgetting.
+
+\subsection{RL Updates as an M-Projection (Conservative Reweighting)}
+
+\paragraph{Reward-reweighted target distribution.}
+Fix an input $x$ and consider the current policy $\pi_t(\cdot|x)$ during the exploration phase.
+Define an (unnormalized) reward-reweighted distribution
+\begin{equation}
+\tilde q_t(\tau|x) \;:=\; \pi_t(\tau|x)\,w_t(x,\tau),
+\label{eq:qt_tilde}
+\end{equation}
+where $w_t(x,\tau)$ is an increasing function of reward/advantage.
+For example, in the binary reward case a canonical choice is
+\begin{equation}
+w_t(x,\tau) = \mathbf{1}[R(x,\tau)=1],
+\end{equation}
+in which case the normalized target becomes exactly the success-conditional distribution
+\begin{equation}
+q_t(\tau|x)
+\;:=\;
+\frac{\tilde q_t(\tau|x)}{\sum_{\tau'} \tilde q_t(\tau'|x)}
+\;=\;
+\pi_t(\tau|x, R(x,\tau)=1).
+\label{eq:qt_binary}
+\end{equation}
+
+\paragraph{M-projection view.}
+Many on-policy RL algorithms can be understood as repeatedly shifting probability mass toward higher-reward outcomes \emph{relative to the
+policy's own sampling distribution}, while constraining each update to remain local (e.g., by clipping or KL penalties).
+In this projection perspective, each update can be viewed as approximately fitting the representable family $\Pi$
+to the reweighted target $q_t$ via an M-projection-like step:
+\begin{equation}
+\pi_{t+1}(\cdot|x)\ \approx\ \arg\min_{\pi\in\Pi}\ \mathrm{KL}\!\big(\pi(\cdot|x)\ \|\ q_t(\cdot|x)\big).
+\label{eq:mproj_rl}
+\end{equation}
+Because $q_t$ is defined from $\pi_t$ (on-policy sampling), the induced KL shift is typically conservative compared to pulling the policy toward
+an external data distribution (as in supervised fine-tuning). This aligns with projection-based interpretations of on-policy training
+(e.g., RL's Razor, arXiv:2509.04259).
+
+\subsection{RFT as an I-Projection onto the Success-Conditional Distribution}
+
+\paragraph{Success-conditional distribution induced by RL rollouts.}
+In iteration $i$, the exploration phase produces rollouts from a time-varying RL policy.
+Let $\pi^{(i)}_{\mathrm{roll}}(\tau \mid x)$ denote the effective rollout distribution from which trajectories are collected
+(e.g., aggregated across multiple RL checkpoints; see Section~\ref{sec:mixture}).
+Rejection sampling retains only successful trajectories $R(x,\tau)=1$, inducing the \emph{success-conditional} distribution:
+\begin{equation}
+q^{(i)}(\tau \mid x)
+\;:=\;
+\pi^{(i)}_{\mathrm{roll}}(\tau \mid x, R(x,\tau)=1)
+\;=\;
+\frac{\pi^{(i)}_{\mathrm{roll}}(\tau \mid x)\,\mathbf{1}[R(x,\tau)=1]}{Z^{(i)}(x)},
+\label{eq:success_conditional}
+\end{equation}
+where $Z^{(i)}(x)=\Pr_{\tau \sim \pi^{(i)}_{\mathrm{roll}}(\cdot \mid x)}[R(x,\tau)=1]$ is the normalization constant.
+
+\paragraph{RFT objective.}
+Rejection-sampling fine-tuning (RFT) performs maximum likelihood estimation on the successful trajectories:
+\begin{equation}
+\theta_{i+1}
+\;\in\;
+\arg\max_\theta
+\;\;
+\mathbb{E}_{x \sim \mathcal{D}}
+\mathbb{E}_{\tau \sim q^{(i)}(\cdot \mid x)}
+\big[ \log \pi_\theta(\tau \mid x) \big].
+\label{eq:rft_mle}
+\end{equation}
+
+\begin{proposition}[RFT is an I-projection in KL divergence]
+\label{prop:kl_projection}
+The RFT objective in Eq.~\eqref{eq:rft_mle} is equivalent (up to an additive constant independent of $\theta$) to minimizing
+a conditional KL divergence:
+\begin{equation}
+\theta_{i+1}
+\;\in\;
+\arg\min_\theta
+\;\;
+\mathbb{E}_{x \sim \mathcal{D}}
+\Big[
+\mathrm{KL}\big(q^{(i)}(\cdot \mid x)\;\|\;\pi_\theta(\cdot \mid x)\big)
+\Big].
+\label{eq:kl_proj}
+\end{equation}
+\end{proposition}
+
+\begin{proof}[Sketch]
+For fixed $x$,
+\[
+\mathrm{KL}(q^{(i)} \| \pi_\theta)
+= \mathbb{E}_{\tau \sim q^{(i)}(\cdot\mid x)}\Big[\log \frac{q^{(i)}(\tau\mid x)}{\pi_\theta(\tau\mid x)}\Big]
+= \mathrm{const}(x) - \mathbb{E}_{\tau \sim q^{(i)}}[\log \pi_\theta(\tau\mid x)].
+\]
+Taking expectation over $x \sim \mathcal{D}$ yields Eq.~\eqref{eq:kl_proj}.
+\end{proof}
+
+\paragraph{Interpretation and connection to RL reweighting.}
+Proposition~\ref{prop:kl_projection} gives a precise meaning to the ``projection'' viewpoint:
+RFT explicitly I-projects the model family $\{\pi_\theta\}$ onto the success-conditional distribution induced by exploration.
+Note that Eq.~\eqref{eq:success_conditional} is exactly the binary-reward reweighting in Eq.~\eqref{eq:qt_binary}, but applied to the
+\emph{aggregated} rollout distribution $\pi^{(i)}_{\mathrm{roll}}$ collected over a time-varying RL phase.
+Thus, RLoop alternates between M-projection-like conservative reweighting updates during exploration (Eq.~\eqref{eq:mproj_rl})
+and an explicit I-projection via RFT (Eq.~\eqref{eq:kl_proj}).
+
+\subsection{Stability and Forgetting via Bounded Policy Drift and Alternating Projections}
+
+We now connect the above projection view to stability and forgetting.
+Prolonged RL fine-tuning can become unstable when the policy drifts far from a stable region of parameter space, which can also manifest as
+catastrophic forgetting: as the output distribution changes substantially, previously likely successful trajectories may receive sharply reduced
+probability mass.
+RLoop mitigates this by limiting the length of each RL phase (bounded M-projection-like updates) and re-anchoring via an explicit I-projection
+(RFT) at the end of each phase.
+
+\begin{assumption}[Bounded drift within each RL exploration phase]
+\label{assump:bounded_drift}
+Within iteration $i$, the RL algorithm enforces (implicitly or explicitly) a bound:
+\begin{equation}
+\max_{t \in \{1,\dots,T\}}
+\mathbb{E}_{x \sim \mathcal{D}}
+\mathrm{KL}\big(\pi^{(i)}_t(\cdot\mid x)\;\|\;\pi_{\theta_i}(\cdot\mid x)\big)
+\;\le\; \varepsilon,
+\end{equation}
+for some $\varepsilon>0$ controlled by clipping/penalties and the finite number of RL steps.
+\end{assumption}
+
+\paragraph{A measurable notion of forgetting.}
+For a problem $x$, define the success event $C_x := \{\tau : R(x,\tau)=1\}$ and the success probability
+$s_\pi(x)=\Pr_{\tau\sim\pi(\cdot\mid x)}[\tau\in C_x]$.
+We define \emph{forgetting} from $\pi$ to $\pi'$ on $x$ as
+\begin{equation}
+\Delta_{\mathrm{forget}}(x;\pi\to\pi') \;:=\; \max\{0,\, s_\pi(x)-s_{\pi'}(x)\}.
+\label{eq:forgetting_def}
+\end{equation}
+The next lemma relates forgetting to distributional drift.
+
+\begin{lemma}[KL drift bounds forgetting]
+\label{lem:kl_bounds_forgetting}
+If for some $\varepsilon>0$ we have
+\begin{equation}
+\mathrm{KL}\!\left(\pi'(\cdot\mid x)\,\|\,\pi(\cdot\mid x)\right) \le \varepsilon,
+\label{eq:kl_bound_pointwise}
+\end{equation}
+then the drop in success probability is bounded as
+\begin{equation}
+\Delta_{\mathrm{forget}}(x;\pi\to\pi') \;\le\; \sqrt{\varepsilon/2}.
+\label{eq:forgetting_bound}
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+By Pinsker's inequality,
+\[
+\mathrm{TV}\!\left(\pi'(\cdot\mid x),\pi(\cdot\mid x)\right)
+\;\le\;
+\sqrt{\tfrac{1}{2}\mathrm{KL}(\pi'(\cdot\mid x)\,\|\,\pi(\cdot\mid x))}
+\;\le\;
+\sqrt{\varepsilon/2}.
+\]
+For any event $A$ (in particular $A=C_x$),
+\[
+\left|\Pr_{\pi'}[A]-\Pr_{\pi}[A]\right|
+\le \mathrm{TV}(\pi',\pi).
+\]
+Thus $s_\pi(x)-s_{\pi'}(x)\le \sqrt{\varepsilon/2}$, and taking $\max\{0,\cdot\}$ yields Eq.~\eqref{eq:forgetting_bound}.
+\end{proof}
+
+\paragraph{Implication (bounded excursions + re-anchoring).}
+Assumption~\ref{assump:bounded_drift} ensures each exploration phase remains in a controlled neighborhood of the anchor policy $\pi_{\theta_i}$.
+The subsequent RFT step computes the KL I-projection (Proposition~\ref{prop:kl_projection}) onto the success-conditional distribution
+$q^{(i)}$ supported on successful trajectories generated \emph{within that neighborhood}.
+By iterating short, bounded excursions followed by explicit projection, RLoop prevents unbounded accumulation of drift that can occur in a single
+long RL run.
+Consequently, Lemma~\ref{lem:kl_bounds_forgetting} implies that keeping KL drift controlled also limits worst-case drops in success probability,
+providing a principled explanation for the reduced forgetting observed empirically.
+
+\paragraph{Connection to optimization stability.}
+Empirically, Figure~\ref{fig:grad-norm-compare} shows that RLoop yields consistently smaller gradient norms than continuous RL under the same
+update budget, indicating more conservative updates and improved optimization stability.
+This is consistent with the projection view: bounded M-projection-like exploration steps followed by I-projection re-anchoring avoid entering
+high-curvature or unstable regions that can arise under prolonged, unbroken RL fine-tuning.
+
+\section{Detailed Calculation of Trajectory Similarity}
+\label{app:similarity-calculation}
+
+This appendix provides the detailed methodology for computing the n-gram-based trajectory similarity score, as referenced in Section \ref{sec:prelimary-study}.
+
+To quantify the lexical consistency between different reasoning steps, we compute an n-gram-based similarity score. This metric evaluates the textual overlap between the set of solutions generated at two distinct steps, denoted as step $i$ and step $j$. For each input prompt, our model generates $N$ unique solutions. Consequently, for a single prompt, we have two sets of solutions: $S_i = \{s_{i,1}, s_{i,2}, \dots, s_{i,N}\}$ for step $i$, and $S_j = \{s_{j,1}, s_{j,2}, \dots, s_{j,N}\}$ for step $j$.
+
+The calculation proceeds in two main stages:
+
+\paragraph{1. Pairwise Solution Similarity via Jaccard Index} First, we define the similarity between any pair of individual solutions, one from each step ($s_{i,a} \in S_i$ and $s_{j,b} \in S_j$). This is based on their shared n-grams (we use bigrams, $n=2$, in our implementation). For each solution $s$, we generate a set of its n-grams, denoted as $G_n(s)$. The similarity between two solutions is then calculated using the Jaccard similarity coefficient:
+
+$$
+J(s_{i,a}, s_{j,b}) = \frac{|G_n(s_{i,a}) \cap G_n(s_{j,b})|}{|G_n(s_{i,a}) \cup G_n(s_{j,b})|}
+$$
+
+This value measures the proportion of shared n-grams relative to the total unique n-grams across both solutions.
+
+\paragraph{2. Overall Step Similarity via Averaging} To obtain a single similarity score for a given prompt, we compute the Jaccard similarity for all $N \times N$ possible pairs of solutions between step $i$ and step $j$. The final similarity for that prompt, $\text{Sim}_{\text{prompt}}(S_i, S_j)$, is the arithmetic mean of these $N^2$ pairwise scores:
+
+$$
+\text{Sim}_{\text{prompt}}(S_i, S_j) = \frac{1}{N^2} \sum_{a=1}^{N} \sum_{b=1}^{N} J(s_{i,a}, s_{j,b})
+$$
+
+This aggregation provides a robust measure of the overall similarity between the two sets of solutions. The final reported similarity between step $i$ and step $j$ is the average of these $\text{Sim}_{\text{prompt}}$ scores across all prompts in the dataset.
